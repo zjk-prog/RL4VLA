@@ -6,10 +6,19 @@ from mani_skill.agents.controllers.utils.delta_pose import get_numpy, to_numpy
 from PIL import Image
 
 class VLADataCollector:
-    def __init__(self, env: BaseEnv, camera_name: str, is_image_encode: bool = False, *args, **kwargs,):
+    def __init__(
+        self,
+        env: BaseEnv,
+        camera_name: str,
+        is_image_encode: bool = False,
+        include_state: bool = False,
+        *args,
+        **kwargs,
+    ):
         self.env = env.unwrapped
         self.camera_name = camera_name
         self.is_image_encode = is_image_encode
+        self.include_state = include_state
 
         self.data_dict = self.get_empty_data_dict()
 
@@ -22,6 +31,8 @@ class VLADataCollector:
             "action": [],
             "info": [],
         }
+        if self.include_state:
+            data_dict["state"] = []
         return data_dict
 
     def clear_data(self):
@@ -69,6 +80,13 @@ class VLADataCollector:
     def update_action(self, action):
         self.data_dict['action'].append(action)
 
+    def update_state(self):
+        qpos = self.env.agent.robot.get_qpos()[0].to(torch.float32)
+        arm_qpos = qpos[:7]
+        gripper_width = qpos[-2:].sum().reshape(1)
+        state = torch.cat([arm_qpos, gripper_width], dim=0)
+        self.data_dict["state"].append(state)
+
     def updata_info(self,):
         info = self.env.get_info()
         self.data_dict['info'].append(info)
@@ -77,5 +95,7 @@ class VLADataCollector:
     def update_data_dict(self, action):
         self.update_instruction()
         self.update_image(self.camera_name)
+        if self.include_state:
+            self.update_state()
         self.updata_info()
         self.update_action(action.astype(np.float32))
